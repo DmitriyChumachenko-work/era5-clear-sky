@@ -59,3 +59,45 @@ def test_cli_stats(era5_file, tmp_path):
     out = tmp_path / "res"
     assert main(["stats", str(era5_file), "--regions", str(regions), "-o", str(out)]) == 0
     assert (out / "clear_prob_by_month.csv").exists() and (out / "clear_probability.nc").exists()
+
+
+def _cube(lon):
+    import pandas as pd
+    import xarray as xr
+    t, lat = pd.date_range("2020-01-01", periods=10), np.arange(50, 45, -0.25)
+    data = np.broadcast_to(np.where(np.asarray(lon) < np.mean(lon), 0.0, 1.0), (10, len(lat), len(lon)))
+    return xr.DataArray(data.copy(), dims=("time", "latitude", "longitude"),
+                        coords={"time": t, "latitude": lat, "longitude": lon}, name="tcc")
+
+
+def test_two_expver_values_are_merged(tmp_path):
+    import xarray as xr
+    full = _cube(np.arange(60, 62, 0.25))
+    final, early = full.where(full.time.dt.day <= 6), full.where(full.time.dt.day > 6)
+    xr.concat([final, early], dim=xr.DataArray([1, 5], dims="expver", name="expver")).to_dataset(
+        name="tcc").to_netcdf(tmp_path / "e.nc")
+    got = load_tcc(tmp_path / "e.nc")
+    assert got.dims == ("time", "latitude", "longitude")
+    np.testing.assert_allclose(got.values, full.values)
+
+
+def test_longitude_0_to_360(tmp_path):
+    from shapely.geometry import box
+    _cube(np.arange(350, 360, 0.25)).to_dataset(name="tcc").to_netcdf(tmp_path / "l.nc")
+    prob = clear_probability_grid(load_tcc(tmp_path / "l.nc"))
+    _, long = region_table(prob, {"west": box(-9, 46, -7, 48), "east": box(-4, 46, -2, 48)})
+    assert dict(zip(long.region, long.clear_prob)) == {"west": 1.0, "east": 0.0}
+
+
+def test_regions_with_the_same_name_and_single_feature(tmp_path):
+    import json
+    import pytest
+    from shapely.geometry import box, mapping
+    from era5_clearsky.cli import _regions
+    one = {"type": "Feature", "properties": {"name": "North"}, "geometry": mapping(box(60, 46, 61, 47))}
+    (tmp_path / "r.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [one, one]}))
+    (tmp_path / "s.geojson").write_text(json.dumps(one))
+    assert list(_regions(tmp_path / "r.geojson", "name")) == ["North", "North (2)"]
+    assert list(_regions(tmp_path / "s.geojson", "name")) == ["North"]
+    with pytest.raises(ValueError, match="no regions"):
+        region_table(clear_probability_grid(_cube(np.arange(60, 62, 0.25))), {})
