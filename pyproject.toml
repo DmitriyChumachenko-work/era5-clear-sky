@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "era5-clear-sky"
+version = "0.1.0"
+description = "Clear-sky probability from ERA5 total cloud cover: when is the best time to image a region?"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dependencies = ["xarray>=2023.1", "netCDF4", "numpy", "pandas", "shapely>=2.0"]
+
+[project.optional-dependencies]
+download = ["cdsapi>=0.7"]
+test = ["pytest"]
+
+[project.scripts]
+era5-clearsky = "era5_clearsky.cli:main"
