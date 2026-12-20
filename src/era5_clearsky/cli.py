@@ -13,9 +13,12 @@ from .stats import clear_probability_grid, load_tcc, region_table
 def _regions(path: Path, name_field: str) -> dict:
     gj = json.loads(path.read_text(encoding="utf-8"))
     out = {}
-    for i, f in enumerate(gj["features"]):
-        name = str(f.get("properties", {}).get(name_field) or f"region_{i}")
-        out[name] = shape(f["geometry"])
+    for i, f in enumerate(gj["features"] if gj.get("type") == "FeatureCollection" else [gj]):
+        base = name = str((f.get("properties") or {}).get(name_field) or f"region_{i}")
+        n = 2
+        while name in out:  # two regions may share a name; keep both
+            name, n = f"{base} ({n})", n + 1
+        out[name] = shape(f.get("geometry", f))
     return out
 
 
