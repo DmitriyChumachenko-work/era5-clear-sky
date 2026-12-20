@@ -101,3 +101,15 @@ def test_regions_with_the_same_name_and_single_feature(tmp_path):
     assert list(_regions(tmp_path / "s.geojson", "name")) == ["North"]
     with pytest.raises(ValueError, match="no regions"):
         region_table(clear_probability_grid(_cube(np.arange(60, 62, 0.25))), {})
+
+
+def test_boundary_cells_count_by_their_share():
+    # left column of cells always clear (1), right column never (0); the region covers
+    # all of the left cell and a quarter of the right one, so the answer is 1 / 1.25 = 0.8
+    lat = np.array([50.0])
+    lon = np.array([70.0, 70.25])
+    prob = xr.DataArray(np.array([[[1.0, 0.0]]]), dims=("month", "latitude", "longitude"),
+                        coords={"month": [7], "latitude": lat, "longitude": lon})
+    region = box(69.875, 49.875, 70.1875, 50.125)
+    wide, _ = region_table(prob, {"r": region})
+    assert wide.loc["r", 7] == pytest.approx(0.8, abs=1e-3)
