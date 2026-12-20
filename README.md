@@ -43,8 +43,8 @@ from [geoBoundaries](https://www.geoboundaries.org/) or your own fields.
 ## Method
 - A sample counts as clear when ERA5 total cloud cover is below the threshold (default 0.2).
 - The probability is the share of clear samples per month, per 0.25° cell.
-- Region values are weighted by cos(latitude) so that cell areas are respected; a region
-  smaller than one cell uses the nearest cell.
+- Region values are weighted by cos(latitude) and by the share of each cell inside the region,
+  so cells on the boundary count by their part and small regions are not over- or under-counted.
 - Files that mix final ERA5 and preliminary ERA5T (`expver`) are merged, and 0–360° longitudes are
   converted.
 - ERA5 is a model reanalysis at about 31 km: it shows climatology, not individual clouds.
