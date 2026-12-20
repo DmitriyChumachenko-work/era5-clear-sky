@@ -41,16 +41,30 @@ def clear_probability_grid(tcc: xr.DataArray, threshold: float = 0.2) -> xr.Data
     return prob
 
 
+def _step(values: np.ndarray) -> float:
+    return float(np.median(np.abs(np.diff(values)))) if len(values) > 1 else 0.25
+
+
 def _region_weights(prob: xr.DataArray, geom) -> xr.DataArray:
-    lon, lat = np.meshgrid(prob.longitude.values, prob.latitude.values)
-    inside = shapely.contains_xy(geom, lon, lat)
-    if not inside.any():  # region smaller than a grid cell: use the nearest cell
+    """Weight of each grid cell: the share of the cell inside the region times cos(latitude).
+
+    Cells on the boundary count by the part that lies inside, so small regions are not
+    over- or under-counted by whole 0.25 degree cells.
+    """
+    lats, lons = prob.latitude.values, prob.longitude.values
+    dy, dx = _step(lats), _step(lons)
+    lon, lat = np.meshgrid(lons, lats)
+    w = np.zeros(lon.shape)
+    minx, miny, maxx, maxy = geom.bounds
+    near = (lon + dx / 2 > minx) & (lon - dx / 2 < maxx) & (lat + dy / 2 > miny) & (lat - dy / 2 < maxy)
+    if near.any():
+        cells = shapely.box(lon[near] - dx / 2, lat[near] - dy / 2, lon[near] + dx / 2, lat[near] + dy / 2)
+        shapely.prepare(geom)
+        w[near] = shapely.area(shapely.intersection(cells, geom)) / (dx * dy)
+    if not (w > 0).any():  # region outside the grid or degenerate: use the nearest cell
         c = geom.centroid
-        inside = np.zeros_like(inside)
-        i = int(np.abs(prob.latitude.values - c.y).argmin())
-        j = int(np.abs(prob.longitude.values - c.x).argmin())
-        inside[i, j] = True
-    w = np.cos(np.deg2rad(lat)) * inside  # grid cells shrink towards the poles
+        w[int(np.abs(lats - c.y).argmin()), int(np.abs(lons - c.x).argmin())] = 1.0
+    w = w * np.cos(np.deg2rad(lat))  # grid cells shrink towards the poles
     return xr.DataArray(w, dims=("latitude", "longitude"),
                         coords={"latitude": prob.latitude, "longitude": prob.longitude})
 
