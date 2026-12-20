@@ -16,8 +16,15 @@ def load_tcc(path: str | Path) -> xr.DataArray:
         ds = ds.rename({"valid_time": "time"})
     var = "tcc" if "tcc" in ds else "total_cloud_cover"
     da = ds[var]
+    if "expver" in da.dims:  # final ERA5 and preliminary ERA5T in one file: each fills the gaps of the other
+        parts = [da.isel(expver=i, drop=True) for i in range(da.sizes["expver"])]
+        da = parts[0]
+        for part in parts[1:]:
+            da = da.combine_first(part)
+    if float(da.longitude.max()) > 180:  # 0..360 grid, while the regions use -180..180
+        da = da.assign_coords(longitude=(da.longitude + 180) % 360 - 180).sortby("longitude")
     extra = [d for d in da.dims if d not in ("time", "latitude", "longitude")]
-    if extra:  # e.g. 'expver' or 'number' with size 1
+    if extra:  # e.g. 'number' with size 1
         da = da.squeeze(extra, drop=True)
     return da
 
@@ -48,12 +55,14 @@ def _region_weights(prob: xr.DataArray, geom) -> xr.DataArray:
                         coords={"latitude": prob.latitude, "longitude": prob.longitude})
 
 
-def region_table(prob: xr.DataArray, regions: dict[str, object]) -> pd.DataFrame:
+def region_table(prob: xr.DataArray, regions: dict[str, object]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Area-weighted clear-sky probability per region and month.
 
     Also gives the expected wait (in revisits) for one clear look, 1/p, which assumes
     independent days: real cloud is persistent, so treat it as a lower bound.
     """
+    if not regions:
+        raise ValueError("no regions given")
     rows = []
     for name, geom in regions.items():
         w = _region_weights(prob, geom)

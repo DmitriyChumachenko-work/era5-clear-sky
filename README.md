@@ -45,6 +45,8 @@ from [geoBoundaries](https://www.geoboundaries.org/) or your own fields.
 - The probability is the share of clear samples per month, per 0.25° cell.
 - Region values are weighted by cos(latitude) so that cell areas are respected; a region
   smaller than one cell uses the nearest cell.
+- Files that mix final ERA5 and preliminary ERA5T (`expver`) are merged, and 0–360° longitudes are
+  converted.
 - ERA5 is a model reanalysis at about 31 km: it shows climatology, not individual clouds.
 
 ## Tests
