@@ -12,7 +12,7 @@ requires-python = ">=3.9"
 dependencies = ["xarray>=2023.1", "netCDF4", "numpy", "pandas", "shapely>=2.0"]
 
 [project.optional-dependencies]
-download = ["cdsapi>=0.7"]
+download = ["cdsapi>=0.7.7"]
 test = ["pytest"]
 
 [project.scripts]
